@@ -2,6 +2,7 @@ package com.ewc.eudi_wallet_oidc_android.services.discovery.metadata
 
 import com.ewc.eudi_wallet_oidc_android.services.UriValidationFailed
 import com.ewc.eudi_wallet_oidc_android.services.UrlUtils
+import com.ewc.eudi_wallet_oidc_android.services.utils.ErrorHandler
 import okhttp3.ResponseBody
 import retrofit2.Response
 import java.io.IOException
@@ -110,8 +111,12 @@ internal object MetadataFetcher {
         } ?: throw DiscoveryException.FetchFailed(null, "Service unavailable")
 
         if (!response.isSuccessful) {
+            // The same reading of an error body as every other request, so the user sees the
+            // issuer's description rather than its raw JSON.
             val detail = try {
-                response.errorBody()?.string()?.takeIf { it.isNotBlank() && it.length <= MAX_DETAIL }
+                response.errorBody()?.string()?.takeIf { it.isNotBlank() }
+                    ?.let { ErrorHandler.processError(it, response.code())?.errorDescription }
+                    ?.takeIf { it.isNotBlank() }
             } catch (e: Exception) {
                 null
             }
@@ -163,5 +168,4 @@ internal object MetadataFetcher {
         }
     }
 
-    private const val MAX_DETAIL = 512
 }
