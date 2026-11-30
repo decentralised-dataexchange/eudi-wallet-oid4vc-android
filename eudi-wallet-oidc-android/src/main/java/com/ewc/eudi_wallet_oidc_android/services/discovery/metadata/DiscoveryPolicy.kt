@@ -1,6 +1,25 @@
 package com.ewc.eudi_wallet_oidc_android.services.discovery.metadata
 
 /**
+ * Whether the wallet asks for, and accepts, signed Credential Issuer Metadata
+ * (OpenID4VCI 1.0 sections 12.2.2 and 12.2.3).
+ */
+enum class SignedMetadataRequirement {
+    /** Asks for unsigned metadata, as before. A signed document that arrives anyway is still verified. */
+    Ignore,
+
+    /**
+     * Asks for either, signed first (`Accept: application/jwt, application/json;q=0.9`). A signed
+     * document is verified; an unsigned one is used. If the issuer answers 406, the request is
+     * repeated asking for JSON only.
+     */
+    Prefer,
+
+    /** Asks for signed metadata only (`Accept: application/jwt`) and refuses an unsigned answer. */
+    Require,
+}
+
+/**
  * What the SDK will accept when discovering issuer and authorization server metadata.
  *
  * Kept in one place so a rule can be tightened or relaxed without touching the resolution logic.
@@ -85,6 +104,12 @@ data class DiscoveryPolicy(
      * against a misbehaving endpoint returning something unreasonable.
      */
     val maxMetadataBytes: Long? = null,
+
+    /**
+     * Whether the Credential Issuer Metadata must be signed. Applies to the credential issuer's
+     * metadata only; the authorization server's metadata is asked for as before.
+     */
+    val signedMetadata: SignedMetadataRequirement = SignedMetadataRequirement.Ignore,
 ) {
     internal fun allowsScheme(scheme: String?): Boolean =
         scheme != null && allowedSchemes.any { it.equals(scheme, ignoreCase = true) }

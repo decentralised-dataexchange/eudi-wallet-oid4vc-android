@@ -33,7 +33,7 @@ import com.ewc.eudi_wallet_oidc_android.services.discovery.metadata.SignedMetada
  *   outright, which is always safe: section 12.2.2 requires every issuer to serve unsigned JSON.
  */
 class DiscoveryService(
-    private val policy: DiscoveryPolicy = DiscoveryPolicy.Default,
+    private val policy: DiscoveryPolicy = defaultPolicy,
     private val signedMetadataVerifier: SignedMetadataVerifier = SignatureValidatorSignedMetadataVerifier(),
 ) : DiscoveryServiceInterface {
 
@@ -48,6 +48,17 @@ class DiscoveryService(
     )
 
     private val authorizationServerSelector = AuthorizationServerSelector()
+
+    companion object {
+        /**
+         * The policy a [DiscoveryService] created without one uses. Starts as
+         * [DiscoveryPolicy.Default]; set it once to apply a choice such as
+         * [DiscoveryPolicy.signedMetadata] to every lookup.
+         */
+        @JvmStatic
+        @Volatile
+        var defaultPolicy: DiscoveryPolicy = DiscoveryPolicy.Default
+    }
 
     /**
      * The Credential Issuer's metadata.

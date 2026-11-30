@@ -74,13 +74,7 @@ class IssuerMetadataResolver(
             val form = if (url == insertionUrl) WellKnownForm.Insertion else WellKnownForm.Suffix
 
             try {
-                val document = MetadataFetcher.fetch(url, policy) { requestUrl ->
-                    ApiManager.api.getService()?.fetchIssuerConfig(
-                        requestUrl,
-                        MetadataFetcher.acceptHeader(signedMetadataVerifier.supportsSignedMetadata),
-                        MetadataFetcher.acceptLanguageHeader(policy),
-                    )
-                }
+                val document = fetchDocument(url)
 
                 val json = asJsonObject(document, identifier)
                 val parser = selectParser(json)
@@ -119,6 +113,39 @@ class IssuerMetadataResolver(
     }
 
     /**
+     * Fetches [url] with the `Accept` header for the policy's signed metadata mode.
+     *
+     * Under [SignedMetadataRequirement.Prefer], an issuer without a signed document may refuse the
+     * request with 406 even though `application/json` was also accepted, so the request is
+     * repeated once asking for JSON only.
+     */
+    private suspend fun fetchDocument(url: String): MetadataDocument {
+        val accept = MetadataFetcher.acceptHeader(
+            policy.signedMetadata,
+            signedMetadataVerifier.supportsSignedMetadata,
+        )
+        return try {
+            fetch(url, accept)
+        } catch (e: DiscoveryException.FetchFailed) {
+            if (policy.signedMetadata != SignedMetadataRequirement.Prefer ||
+                e.httpStatus != HTTP_NOT_ACCEPTABLE
+            ) {
+                throw e
+            }
+            fetch(url, MetadataDocument.MEDIA_TYPE_JSON)
+        }
+    }
+
+    private suspend fun fetch(url: String, accept: String): MetadataDocument =
+        MetadataFetcher.fetch(url, policy) { requestUrl ->
+            ApiManager.api.getService()?.fetchIssuerConfig(
+                requestUrl,
+                accept,
+                MetadataFetcher.acceptLanguageHeader(policy),
+            )
+        }
+
+    /**
      * A signed document reaches the verifier; anything else is parsed as JSON.
      *
      * The JWT check is on shape as well as media type: a JWT served as `application/json` must
@@ -128,6 +155,9 @@ class IssuerMetadataResolver(
         val body = if (document.isJwtMediaType || MetadataFetcher.looksLikeJwt(document.body)) {
             signedMetadataVerifier.verify(document.body.trim(), identifier)
         } else {
+            if (policy.signedMetadata == SignedMetadataRequirement.Require) {
+                throw DiscoveryException.SignedMetadataRejected(NO_SIGNED_METADATA)
+            }
             if (policy.requireJsonContentType && !document.isJsonMediaType) {
                 throw DiscoveryException.NotJson(document.contentType)
             }
@@ -174,6 +204,8 @@ class IssuerMetadataResolver(
 
     companion object {
         private const val TAG = "IssuerMetadataResolver"
+        private const val HTTP_NOT_ACCEPTABLE = 406
+        private const val NO_SIGNED_METADATA = "This issuer does not publish signed configuration"
 
         /** OpenID4VCI 1.0 first; everything below the marker is deletable as a block. */
         fun defaultParsers(): List<IssuerMetadataParser> = listOf(
