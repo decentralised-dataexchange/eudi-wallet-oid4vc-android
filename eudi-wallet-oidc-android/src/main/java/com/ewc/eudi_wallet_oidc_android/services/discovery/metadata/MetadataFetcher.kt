@@ -51,6 +51,18 @@ internal object MetadataFetcher {
             MetadataDocument.MEDIA_TYPE_JSON
         }
 
+    /**
+     * The `Accept` header for the credential issuer's metadata under [mode]. With
+     * [SignedMetadataRequirement.Ignore], [supportsSignedMetadata] decides, as before.
+     */
+    fun acceptHeader(mode: SignedMetadataRequirement, supportsSignedMetadata: Boolean): String =
+        when (mode) {
+            SignedMetadataRequirement.Require -> MetadataDocument.MEDIA_TYPE_JWT
+            SignedMetadataRequirement.Prefer ->
+                "${MetadataDocument.MEDIA_TYPE_JWT}, ${MetadataDocument.MEDIA_TYPE_JSON};q=0.9"
+            SignedMetadataRequirement.Ignore -> acceptHeader(supportsSignedMetadata)
+        }
+
     /** The `Accept-Language` header to send, or null when the policy disables it. */
     fun acceptLanguageHeader(policy: DiscoveryPolicy): String? {
         if (!policy.sendAcceptLanguage) return null
