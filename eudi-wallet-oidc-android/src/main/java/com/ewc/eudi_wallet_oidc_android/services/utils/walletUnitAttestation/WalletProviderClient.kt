@@ -100,6 +100,27 @@ class WalletProviderClient internal constructor(
         clock = { WalletClock.issuedAt().time / 1000 }
     )
 
+    /** Until when (epoch seconds) no integrity token is asked for, after Play Integrity throttled the app. */
+    @Volatile
+    private var integrityPausedUntil = 0L
+
+    /**
+     * The Play Integrity token for [binding], or null. The token is optional for the wallet
+     * provider, so a request whose token cannot be fetched goes without it. After a throttle no
+     * token is asked for during [INTEGRITY_PAUSE_SECONDS], so requests do not keep hitting it.
+     */
+    private suspend fun integrityTokenOrNull(binding: String): String? {
+        if (clock() < integrityPausedUntil) return null
+        return try {
+            integrity.token(binding)
+        } catch (e: IntegrityThrottled) {
+            integrityPausedUntil = clock() + INTEGRITY_PAUSE_SECONDS
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** `.../organisation/{id}/service/wallet-provider`. */
     override val baseUrl: String = walletProviderBase(baseUrl)
 
@@ -520,11 +541,7 @@ class WalletProviderClient internal constructor(
         var integrityToken: String? = null
         var deviceSignature: String? = null
         if (registering || evidence != Evidence.NONE) {
-            integrityToken = try {
-                integrity.token(binding)
-            } catch (e: Exception) {
-                return fail(WalletProviderError.Integrity(e))
-            }
+            integrityToken = integrityTokenOrNull(binding)
             deviceSignature = try {
                 Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(key.signing.signDer(binding.toByteArray(Charsets.UTF_8)))
@@ -612,6 +629,8 @@ class WalletProviderClient internal constructor(
          * a refusal.
          */
         internal const val CHAIN_DUE_AFTER_SECONDS = 50 * 60L
+        /** How long no integrity token is asked for after Play Integrity throttled the app. */
+        internal const val INTEGRITY_PAUSE_SECONDS = 10 * 60L
         internal const val CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
         /** The covered components of an Android request, in the order the wallet provider requires. */

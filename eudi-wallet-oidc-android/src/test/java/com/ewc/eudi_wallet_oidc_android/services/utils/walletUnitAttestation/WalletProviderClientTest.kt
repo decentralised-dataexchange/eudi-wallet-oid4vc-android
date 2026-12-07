@@ -341,13 +341,46 @@ class WalletProviderClientTest {
     }
 
     @Test
-    fun aPlayIntegrityFailureSendsNothing() = runBlocking {
+    fun aPlayIntegrityFailureSendsTheRequestWithoutAToken() = runBlocking {
         integrity.failure = IllegalStateException("PLAY_SERVICES_NOT_FOUND")
         server.nonce("n")
-        val error = (client.requestWalletUnitAttestation(softwareEcKey(), clientId, null) as WalletProviderOutcome.Failed).error
-        assertEquals(ErrorCodes.WALLET_PROVIDER_REQUEST_FAILED, error.error)
-        assertEquals(1, server.requestCount)
-        assertEquals(listOf("software_0"), keys.discarded)
+        server.answer(500, "{}")
+        client.requestWalletUnitAttestation(softwareEcKey(), clientId, null)
+        server.takeRequest()
+        val request = server.takeRequest()
+        assertNull(request.getHeader("X-Wallet-Unit-Integrity-Token"))
+        assertNotNull(request.getHeader("X-Wallet-Unit-Device-Signature"))
+    }
+
+    @Test
+    fun aThrottleStopsAskingForATokenDuringThePause() = runBlocking {
+        var now = 1794556800L
+        val throttled = FakeIntegrity().apply { failure = IntegrityThrottled() }
+        val paused = testClient(server, keys, throttled) { now }
+        server.nonce("n1"); server.answer(500, "{}")
+        paused.requestWalletUnitAttestation(softwareEcKey(), clientId, null)
+        throttled.failure = null
+        now += 60
+        server.nonce("n2"); server.answer(500, "{}")
+        paused.requestWalletUnitAttestation(softwareEcKey(), clientId, null)
+        repeat(3) { server.takeRequest() }
+        assertNull(server.takeRequest().getHeader("X-Wallet-Unit-Integrity-Token"))
+        assertTrue(throttled.bindings.isEmpty())
+    }
+
+    @Test
+    fun aTokenIsAskedForAgainAfterThePause() = runBlocking {
+        var now = 1794556800L
+        val throttled = FakeIntegrity().apply { failure = IntegrityThrottled() }
+        val paused = testClient(server, keys, throttled) { now }
+        server.nonce("n1"); server.answer(500, "{}")
+        paused.requestWalletUnitAttestation(softwareEcKey(), clientId, null)
+        throttled.failure = null
+        now += WalletProviderClient.INTEGRITY_PAUSE_SECONDS + 1
+        server.nonce("n2"); server.answer(500, "{}")
+        paused.requestWalletUnitAttestation(softwareEcKey(), clientId, null)
+        repeat(3) { server.takeRequest() }
+        assertNotNull(server.takeRequest().getHeader("X-Wallet-Unit-Integrity-Token"))
     }
 
     @Test
