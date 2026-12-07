@@ -111,7 +111,7 @@ internal fun verifiesDeviceSignature(request: RecordedRequest, binding: String, 
 internal fun testClient(
     server: MockWebServer,
     keys: SoftwareDeviceKeys = SoftwareDeviceKeys(),
-    integrity: FakeIntegrity = FakeIntegrity(),
+    integrity: WalletUnitIntegrity? = FakeIntegrity(),
     clock: () -> Long = { 1794556800L }
 ) = WalletProviderClient(
     baseUrl = server.url("/organisation/1/service").toString(),

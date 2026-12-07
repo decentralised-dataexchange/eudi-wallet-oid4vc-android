@@ -353,6 +353,42 @@ class WalletProviderClientTest {
     }
 
     @Test
+    fun aCloudProjectNumberOfZeroOrLessGivesNoPlayIntegrity() {
+        var made = 0
+        assertNull(WalletProviderClient.playIntegrity(0L) { made++; integrity })
+        assertNull(WalletProviderClient.playIntegrity(-1L) { made++; integrity })
+        assertEquals(0, made)
+        var number = 0L
+        assertTrue(WalletProviderClient.playIntegrity(872246932852L) { number = it; integrity } === integrity)
+        assertEquals(872246932852L, number)
+    }
+
+    @Test
+    fun withoutPlayIntegrityNoRequestSendsAToken() = runBlocking {
+        val noPlayIntegrity = testClient(server, keys, WalletProviderClient.playIntegrity(0L) { integrity })
+        server.nonce("n-register")
+        server.answer(200, wia("CODE"))
+        server.nonce("n-status")
+        server.answer(200, "{\"status\":\"active\"}")
+
+        val registration = noPlayIntegrity.requestWalletUnitAttestation(softwareEcKey(), clientId, null)
+        val status = noPlayIntegrity.status(withEvidence = true)
+
+        assertEquals("CODE", (registration as WalletProviderOutcome.Success).value.revocationCode)
+        assertTrue((status as WalletUnitStatusOutcome.Known).status.isActive)
+        val deviceKey = keys.made.single().signing.publicJwk
+        take()
+        val registrationRequest = take()
+        take()
+        val statusRequest = take()
+        for (request in listOf(registrationRequest, statusRequest)) {
+            assertNull(request.getHeader("X-Wallet-Unit-Integrity-Token"))
+            assertNotNull(request.getHeader("X-Wallet-Unit-Device-Signature"))
+            assertTrue(verifiesRequestSignature(request, deviceKey))
+        }
+    }
+
+    @Test
     fun aThrottleStopsAskingForATokenDuringThePause() = runBlocking {
         var now = 1794556800L
         val throttled = FakeIntegrity().apply { failure = IntegrityThrottled() }

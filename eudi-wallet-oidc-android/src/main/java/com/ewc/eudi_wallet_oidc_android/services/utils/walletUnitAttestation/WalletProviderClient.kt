@@ -34,8 +34,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Talks protocol 2 with the wallet provider: every request except the nonce is
  * signed with the device key of the wallet unit (RFC 9421) and carries device
- * evidence bound to the request (a classic Play Integrity token and a device
- * signature).
+ * evidence bound to the request: a device signature and, when the app gives a
+ * cloud project number, a classic Play Integrity token.
  *
  * - The first WIA request of a wallet unit is its **registration**: a new
  *   device key in the Android Keystore with the nonce as its attestation
@@ -66,7 +66,7 @@ class WalletProviderClient internal constructor(
     private val appBuild: String,
     private val deviceModel: String,
     private val deviceKeys: WalletUnitDeviceKeys,
-    private val integrity: WalletUnitIntegrity,
+    private val integrity: WalletUnitIntegrity?,
     private val httpClient: OkHttpClient,
     private val clock: () -> Long
 ) : WalletUnitAttestationProvider {
@@ -74,10 +74,14 @@ class WalletProviderClient internal constructor(
     /**
      * @param baseUrl the wallet provider address, with or without the final
      *   `/wallet-provider`.
-     * @param cloudProjectNumber the Google Cloud project of the Play Integrity tokens.
+     * @param cloudProjectNumber the Google Cloud project of the Play Integrity tokens,
+     *   or 0 or less for no Play Integrity. Protocol 2 does not need Play Integrity:
+     *   without it the client asks for no token and sends no
+     *   `X-Wallet-Unit-Integrity-Token`, and the wallet provider records the integrity
+     *   of the wallet unit as not available.
      * @param appVersion `versionName`, dotted numbers only. The wallet provider
      *   compares it with the minimum version of the app record.
-     * @param appBuild `versionCode`; Play Integrity must report the same.
+     * @param appBuild `versionCode`; a Play Integrity token must report the same.
      * @param deviceModel `Build.MANUFACTURER + " " + Build.MODEL`.
      */
     @JvmOverloads
@@ -95,7 +99,7 @@ class WalletProviderClient internal constructor(
         appBuild = appBuild,
         deviceModel = deviceModel,
         deviceKeys = KeystoreDeviceKeys(context),
-        integrity = ClassicPlayIntegrity(context, cloudProjectNumber),
+        integrity = playIntegrity(cloudProjectNumber) { ClassicPlayIntegrity(context, it) },
         httpClient = httpClient,
         clock = { WalletClock.issuedAt().time / 1000 }
     )
@@ -106,10 +110,12 @@ class WalletProviderClient internal constructor(
 
     /**
      * The Play Integrity token for [binding], or null. The token is optional for the wallet
-     * provider, so a request whose token cannot be fetched goes without it. After a throttle no
-     * token is asked for during [INTEGRITY_PAUSE_SECONDS], so requests do not keep hitting it.
+     * provider, so a request goes without it when the client has no Play Integrity or the
+     * token cannot be fetched. After a throttle no token is asked for during
+     * [INTEGRITY_PAUSE_SECONDS], so requests do not keep hitting it.
      */
     private suspend fun integrityTokenOrNull(binding: String): String? {
+        val integrity = integrity ?: return null
         if (clock() < integrityPausedUntil) return null
         return try {
             integrity.token(binding)
@@ -632,6 +638,15 @@ class WalletProviderClient internal constructor(
         /** How long no integrity token is asked for after Play Integrity throttled the app. */
         internal const val INTEGRITY_PAUSE_SECONDS = 10 * 60L
         internal const val CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+        /**
+         * The Play Integrity of the requests: [classic] for [cloudProjectNumber], or null
+         * (no Play Integrity) when the number is 0 or less.
+         */
+        internal fun playIntegrity(
+            cloudProjectNumber: Long,
+            classic: (Long) -> WalletUnitIntegrity
+        ): WalletUnitIntegrity? = if (cloudProjectNumber > 0) classic(cloudProjectNumber) else null
 
         /** The covered components of an Android request, in the order the wallet provider requires. */
         internal val COMPONENTS = listOf(
