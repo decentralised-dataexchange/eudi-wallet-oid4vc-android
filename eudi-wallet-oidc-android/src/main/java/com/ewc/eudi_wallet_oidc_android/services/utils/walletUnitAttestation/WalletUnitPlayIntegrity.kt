@@ -2,7 +2,9 @@ package com.ewc.eudi_wallet_oidc_android.services.utils.walletUnitAttestation
 
 import android.content.Context
 import com.google.android.play.core.integrity.IntegrityManagerFactory
+import com.google.android.play.core.integrity.IntegrityServiceException
 import com.google.android.play.core.integrity.IntegrityTokenRequest
+import com.google.android.play.core.integrity.model.IntegrityErrorCode
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -11,6 +13,9 @@ import kotlin.coroutines.resumeWithException
  * The Play Integrity token of the device evidence of a protocol 2 request.
  * The app uses [ClassicPlayIntegrity]; tests use a fake.
  */
+/** Play Integrity throttled the app (`TOO_MANY_REQUESTS`): ask again only after a pause. */
+internal class IntegrityThrottled(cause: Throwable? = null) : Exception("Play Integrity throttled the app", cause)
+
 internal interface WalletUnitIntegrity {
     /** A token whose nonce is [binding], the request binding of the request. */
     suspend fun token(binding: String): String
@@ -40,7 +45,11 @@ internal class ClassicPlayIntegrity(
                     .build()
             )
                 .addOnSuccessListener { response -> if (cont.isActive) cont.resume(response.token()) }
-                .addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
+                .addOnFailureListener { e ->
+                    if (!cont.isActive) return@addOnFailureListener
+                    val throttled = (e as? IntegrityServiceException)?.errorCode == IntegrityErrorCode.TOO_MANY_REQUESTS
+                    cont.resumeWithException(if (throttled) IntegrityThrottled(e) else e)
+                }
         } catch (e: Exception) {
             if (cont.isActive) cont.resumeWithException(e)
         }
