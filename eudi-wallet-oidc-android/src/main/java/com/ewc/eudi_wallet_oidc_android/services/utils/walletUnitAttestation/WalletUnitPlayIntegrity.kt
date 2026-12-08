@@ -9,13 +9,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/**
- * The Play Integrity token of the device evidence of a protocol 2 request.
- * The app uses [ClassicPlayIntegrity]; tests use a fake.
- */
 /** Play Integrity throttled the app (`TOO_MANY_REQUESTS`): ask again only after a pause. */
 internal class IntegrityThrottled(cause: Throwable? = null) : Exception("Play Integrity throttled the app", cause)
 
+/**
+ * The Play Integrity token of the device evidence of a protocol 2 request.
+ * The app uses [ClassicPlayIntegrity]; tests use a fake. A client without a
+ * cloud project number has none.
+ */
 internal interface WalletUnitIntegrity {
     /** A token whose nonce is [binding], the request binding of the request. */
     suspend fun token(binding: String): String
