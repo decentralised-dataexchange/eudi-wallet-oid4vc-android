@@ -12,9 +12,17 @@ import com.ewc.eudi_wallet_oidc_android.services.dcapi.DeviceRequestParser
  */
 class ProximityRequestProcessor {
 
-    /** Parse the decrypted DeviceRequest CBOR into the requested-documents model. */
-    fun process(deviceRequestBytes: ByteArray): ProcessedProximityRequest {
+    /**
+     * Parse the decrypted DeviceRequest CBOR into the requested-documents model.
+     *
+     * @param sessionTranscriptBytes the session's `SessionTranscriptBytes`. Given, a DocRequest's
+     *   `readerAuth` is verified ([ReaderAuthVerifier]); without it a `readerAuth` is not checked
+     *   and the document counts as not reader-authenticated.
+     * @throws ReaderAuthException when a `readerAuth` does not verify: the request must be refused.
+     */
+    fun process(deviceRequestBytes: ByteArray, sessionTranscriptBytes: ByteArray? = null): ProcessedProximityRequest {
         val parsed = DeviceRequestParser.parse(deviceRequestBytes)
+        val sessionTranscript = sessionTranscriptBytes?.let { ProximityResponseGenerator.transcriptEncoding(it) }
 
         val requestedDocuments = parsed.docRequests.map { docRequest ->
             val items = LinkedHashMap<MdocItem, Boolean>()
@@ -23,10 +31,16 @@ class ProximityRequestProcessor {
                     items[MdocItem(namespace, elementId)] = intentToRetain
                 }
             }
+            val readerAuth = docRequest.readerAuth?.let { signature ->
+                val itemsRequest = docRequest.itemsRequestBytes
+                if (sessionTranscript == null || itemsRequest == null) null
+                else ReaderAuthVerifier.verify(signature, sessionTranscript, itemsRequest)
+            }
             RequestedDocument(
                 docType = docRequest.docType,
                 requestedItems = items,
-                isReaderAuthenticated = docRequest.readerAuth != null,
+                isReaderAuthenticated = readerAuth != null,
+                readerAuth = readerAuth,
             )
         }
 

@@ -182,6 +182,12 @@ object ProximityResponseGenerator {
     }
 
     /** Unwrap `SessionTranscriptBytes` (#6.24(bstr ...)) to the SessionTranscript array. */
+    /** The SessionTranscript as encoded: the bytes inside the tag 24 of `SessionTranscriptBytes`, or the bytes as given. */
+    internal fun transcriptEncoding(sessionTranscriptBytes: ByteArray): ByteArray {
+        val item = CborDecoder(ByteArrayInputStream(sessionTranscriptBytes)).decode().firstOrNull()
+        return if (item is ByteString && item.tag?.value == 24L) item.bytes else sessionTranscriptBytes
+    }
+
     private fun toTranscriptArray(sessionTranscriptBytes: ByteArray): CborArray {
         val item = CborDecoder(ByteArrayInputStream(sessionTranscriptBytes)).decode().firstOrNull()
         val unwrapped = if (item is ByteString && item.tag?.value == 24L) {
