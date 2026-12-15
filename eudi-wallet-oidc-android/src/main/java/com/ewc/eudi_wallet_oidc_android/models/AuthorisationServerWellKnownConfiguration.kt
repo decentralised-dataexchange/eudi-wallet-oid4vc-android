@@ -33,7 +33,13 @@ data class AuthorisationServerWellKnownConfiguration(
      * OpenID4VCI 1.0 section 12.3: whether the token endpoint accepts a Pre-Authorized Code without a
      * `client_id`. Absent means false.
      */
-    @SerializedName("pre-authorized_grant_anonymous_access_supported") var preAuthorizedGrantAnonymousAccessSupported: Boolean? = null
+    @SerializedName("pre-authorized_grant_anonymous_access_supported") var preAuthorizedGrantAnonymousAccessSupported: Boolean? = null,
+    /**
+     * draft-ietf-oauth-attestation-based-client-auth section 8: where the wallet POSTs to get an
+     * `attestation_challenge` for the client attestation PoP. Optional in the draft, required by
+     * Mastercard.
+     */
+    @SerializedName("challenge_endpoint") var challengeEndpoint: String? = null,
 )
 
 data class RequestAuthenticationMethodsSupported(

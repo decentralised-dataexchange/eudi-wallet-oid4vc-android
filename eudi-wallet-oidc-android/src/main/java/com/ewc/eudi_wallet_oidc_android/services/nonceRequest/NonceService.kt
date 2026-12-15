@@ -3,6 +3,8 @@ package com.ewc.eudi_wallet_oidc_android.services.nonceRequest
 import com.ewc.eudi_wallet_oidc_android.logging.Logger
 import com.ewc.eudi_wallet_oidc_android.models.NonceResponse
 import com.ewc.eudi_wallet_oidc_android.services.network.ApiManager
+import com.ewc.eudi_wallet_oidc_android.services.network.DPoPNonceChallenge
+import com.ewc.eudi_wallet_oidc_android.services.network.DPoPNonceStore
 import com.ewc.eudi_wallet_oidc_android.services.network.HttpCall
 import com.ewc.eudi_wallet_oidc_android.services.network.SafeApiCall
 import com.google.gson.Gson
@@ -21,6 +23,8 @@ class NonceService : NonceServiceInterface {
         var nonce: String? = null
 
         result.onSuccess { response ->
+            // The nonce endpoint may also supply this server's DPoP nonce (RFC 9449 section 8.2).
+            DPoPNonceStore.put(nonceEndPoint, DPoPNonceChallenge.issuedNonce(response))
             if (response.isSuccessful) {
                 val responseBody = response.body()?.string()
                 if (!responseBody.isNullOrEmpty()) {

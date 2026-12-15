@@ -239,6 +239,10 @@ interface ApiService {
     @GET
     suspend fun fetchNonce(@Url url: String): Response<ResponseBody>
 
+    /** Attestation Challenge Endpoint (draft-ietf-oauth-attestation-based-client-auth section 8). */
+    @POST
+    suspend fun fetchAttestationChallenge(@Url url: String): Response<ResponseBody>
+
     @POST
     suspend fun sendKeyAttestationRequest(
         @Url url: String,

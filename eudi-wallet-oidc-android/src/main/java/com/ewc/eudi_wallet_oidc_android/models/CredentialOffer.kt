@@ -3,6 +3,7 @@ package com.ewc.eudi_wallet_oidc_android.models
 import com.ewc.eudi_wallet_oidc_android.models.v1.CredentialOfferEbsiV1
 import com.ewc.eudi_wallet_oidc_android.models.v1.CredentialOfferEwcV1
 import com.ewc.eudi_wallet_oidc_android.models.v2.CredentialOfferEwcV2
+import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 data class WrappedCredentialOffer(
     var credentialOffer: CredentialOffer?=null,
@@ -13,6 +14,8 @@ data class CredentialOffer(
     @SerializedName("credentials") var credentials: ArrayList<Credentials>? = null,
     @SerializedName("grants") var grants: Grants? = null,
     @SerializedName("version") var version: Int? = null,
+    /** Display data carried by the offer itself (Mastercard DPC: last four, card art, network). */
+    @SerializedName("display") var display: JsonElement? = null,
 ) {
     constructor(ebsiV1: CredentialOfferEbsiV1) : this(
         credentialIssuer = ebsiV1.credentialIssuer,
@@ -97,7 +100,8 @@ data class CredentialOffer(
                     }
                 )
         ),
-        version = 2
+        version = 2,
+        display = ewcV2.display
     )
 }
 

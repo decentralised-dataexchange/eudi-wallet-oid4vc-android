@@ -426,10 +426,15 @@ object WalletUnitAttestationService {
         fetchWalletProviderNonce(url)?.nonce
 
 
+    /**
+     * @param challenge the `attestation_challenge` from the authorisation server's challenge
+     *   endpoint (see [AttestationChallengeService]); added as the `challenge` claim when present.
+     */
     fun generateWUAProofOfPossession(
         ecKey: ECKey,
         did: String?,
-        aud: String?
+        aud: String?,
+        challenge: String? = null,
     ): String? {
         try {
             val now = WalletClock.now()
@@ -444,6 +449,7 @@ object WalletUnitAttestationService {
                 .notBeforeTime(issuedAt)
                 .expirationTime(expirationTime)
                 .jwtID("urn:uuid:${UUID.randomUUID().toString()}")
+                .apply { if (!challenge.isNullOrBlank()) claim("challenge", challenge) }
                 .build()
 
             // Create the JWS header

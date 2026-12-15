@@ -9,6 +9,7 @@ import com.ewc.eudi_wallet_oidc_android.services.issue.authorization.WalletAttes
 import com.ewc.eudi_wallet_oidc_android.services.issue.authorization.WalletIdentity
 import com.ewc.eudi_wallet_oidc_android.services.network.ApiManager
 import com.ewc.eudi_wallet_oidc_android.services.network.HttpCall
+import com.ewc.eudi_wallet_oidc_android.services.utils.walletUnitAttestation.AttestationChallengeService
 import com.ewc.eudi_wallet_oidc_android.services.utils.DPoPProofService
 import com.ewc.eudi_wallet_oidc_android.services.utils.ErrorHandler
 import com.ewc.eudi_wallet_oidc_android.services.utils.walletUnitAttestation.WalletUnitAttestationHeaders
@@ -135,6 +136,7 @@ class TokenRequestResolver(
                 legalPidAttestationPoP = response.headers()["legal-pid-attestation-pop"],
                 dpop = dpop,
                 dpopNonce = issuedNonce ?: dpopNonce,
+                attestationChallenge = AttestationChallengeService.fromHeaders(response.headers()),
             )
         }
 
@@ -160,6 +162,7 @@ class TokenRequestResolver(
                 httpStatus = response.code(),
             ),
             dpopNonce = issuedNonce,
+            attestationChallenge = AttestationChallengeService.fromHeaders(response.headers()),
         )
     }
 

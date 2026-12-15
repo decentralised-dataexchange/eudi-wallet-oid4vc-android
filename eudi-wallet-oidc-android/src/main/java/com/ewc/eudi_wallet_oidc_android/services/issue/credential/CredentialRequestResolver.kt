@@ -10,6 +10,8 @@ import com.ewc.eudi_wallet_oidc_android.services.issue.authorization.WalletAttes
 import com.ewc.eudi_wallet_oidc_android.services.issue.authorization.WalletIdentity
 import com.ewc.eudi_wallet_oidc_android.services.issue.credential.proof.CredentialProofFactory
 import com.ewc.eudi_wallet_oidc_android.services.network.ApiManager
+import com.ewc.eudi_wallet_oidc_android.services.network.DPoPNonceChallenge
+import com.ewc.eudi_wallet_oidc_android.services.network.DPoPNonceStore
 import com.ewc.eudi_wallet_oidc_android.services.network.HttpCall
 import com.ewc.eudi_wallet_oidc_android.services.nonceRequest.NonceService
 import com.ewc.eudi_wallet_oidc_android.services.utils.DPoPProofService
@@ -64,6 +66,8 @@ class CredentialRequestResolver(
         }
 
         return try {
+            // Obtained first: the Nonce Endpoint may hand out this server's DPoP nonce too.
+            val cNonce = nonce ?: obtainNonce(session, token)
             send(
                 endpoint = endpoint,
                 session = session,
@@ -75,8 +79,11 @@ class CredentialRequestResolver(
                 attestation = attestation,
                 keyAttestation = keyAttestation,
                 encryption = encryption,
-                nonce = nonce ?: obtainNonce(session, token),
-                dpopNonce = dpopNonce,
+                nonce = cNonce,
+                // A nonce this very server supplied (RFC 9449) wins. The caller's nonce is the
+                // authorisation server's, so it is only reused when that is the same server.
+                dpopNonce = DPoPNonceStore.get(endpoint)
+                    ?: dpopNonce?.takeIf { DPoPNonceStore.sameOrigin(session.authConfig?.tokenEndpoint, endpoint) },
                 allowRetry = true,
             )
         } catch (e: CredentialRequestException) {
@@ -168,7 +175,9 @@ class CredentialRequestResolver(
             perform(endpoint, request, authorization, dpop, encryption)
         }
 
-        val issuedDPoPNonce = response.headers()["DPoP-Nonce"]
+        // Every response may rotate this server's nonce (RFC 9449 section 8.2), failures included.
+        val issuedDPoPNonce = DPoPNonceChallenge.issuedNonce(response)
+        DPoPNonceStore.put(endpoint, issuedDPoPNonce)
 
         if (response.isSuccessful) {
             return CredentialResponseReader.read(response, encryption)
@@ -179,10 +188,10 @@ class CredentialRequestResolver(
         // code nor description and hide the "refused (HTTP n)" fallback below.
         val error = body?.let { ErrorHandler.processError(it, response.code()) }
 
-        // RFC 9449 section 8, the same challenge the token endpoint answers -- the credential
-        // endpoint has never handled it.
+        // RFC 9449 section 8 (400, error in the body) or section 9 (401 with WWW-Authenticate: the
+        // credential endpoint is a resource server, so this is the form it answers with).
         if (allowRetry && policy.retryOnDPoPNonce && dpopKey != null &&
-            response.code() == 400 && error?.errorCode == USE_DPOP_NONCE && !issuedDPoPNonce.isNullOrBlank()
+            DPoPNonceChallenge.isDemand(response, error?.errorCode) && !issuedDPoPNonce.isNullOrBlank()
         ) {
             Logger.d(TAG, "credential endpoint asked for a DPoP nonce; retrying once")
             return send(
@@ -266,7 +275,6 @@ class CredentialRequestResolver(
 
     private companion object {
         const val TAG = "CredentialRequest"
-        const val USE_DPOP_NONCE = "use_dpop_nonce"
         const val INVALID_PROOF = "invalid_proof"
         const val INVALID_NONCE = "invalid_nonce"
     }

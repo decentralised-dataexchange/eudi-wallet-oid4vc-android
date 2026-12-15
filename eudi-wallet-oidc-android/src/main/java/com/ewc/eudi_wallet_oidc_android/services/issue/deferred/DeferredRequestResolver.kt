@@ -10,6 +10,8 @@ import com.ewc.eudi_wallet_oidc_android.services.issue.credential.CredentialRequ
 import com.ewc.eudi_wallet_oidc_android.services.issue.credential.CredentialResponseReader
 import com.ewc.eudi_wallet_oidc_android.services.issue.credential.credentialTransportFailure
 import com.ewc.eudi_wallet_oidc_android.services.network.ApiManager
+import com.ewc.eudi_wallet_oidc_android.services.network.DPoPNonceChallenge
+import com.ewc.eudi_wallet_oidc_android.services.network.DPoPNonceStore
 import com.ewc.eudi_wallet_oidc_android.services.network.HttpCall
 import com.ewc.eudi_wallet_oidc_android.services.utils.DPoPProofService
 import com.ewc.eudi_wallet_oidc_android.services.utils.ErrorHandler
@@ -61,7 +63,11 @@ class DeferredRequestResolver(
         }
 
         return try {
-            send(endpoint, session, token, transaction, attestation, encryption, dpopNonce, true)
+            // A nonce this very server supplied (RFC 9449) wins; otherwise exactly as before.
+            send(
+                endpoint, session, token, transaction, attestation, encryption,
+                DPoPNonceStore.get(endpoint) ?: dpopNonce, true,
+            )
         } catch (e: CredentialRequestException) {
             Logger.e(TAG, "deferred credential request failed: ${e.message}")
             CredentialOutcome.Failed(e.toErrorResponse())
@@ -122,6 +128,10 @@ class DeferredRequestResolver(
             perform(endpoint, parameters, authorization, dpop, encryption)
         }
 
+        // Every response may rotate this server's nonce (RFC 9449 section 8.2), failures included.
+        val issuedDPoPNonce = DPoPNonceChallenge.issuedNonce(response)
+        DPoPNonceStore.put(endpoint, issuedDPoPNonce)
+
         if (response.isSuccessful) {
             return CredentialResponseReader.read(
                 response,
@@ -135,10 +145,8 @@ class DeferredRequestResolver(
         val body = HttpCall.errorBody(response)
         // No body, no parsed error, so the "refused (HTTP n)" fallback below stays reachable.
         val error = body?.let { ErrorHandler.processError(it, response.code()) }
-        val issuedDPoPNonce = response.headers()["DPoP-Nonce"]
-
         if (allowRetry && policy.retryOnDPoPNonce && dpopKey != null &&
-            response.code() == 400 && error?.errorCode == USE_DPOP_NONCE && !issuedDPoPNonce.isNullOrBlank()
+            DPoPNonceChallenge.isDemand(response, error?.errorCode) && !issuedDPoPNonce.isNullOrBlank()
         ) {
             Logger.d(TAG, "deferred endpoint asked for a DPoP nonce; retrying once")
             return send(
@@ -205,7 +213,6 @@ class DeferredRequestResolver(
 
     private companion object {
         const val TAG = "DeferredCredentialRequest"
-        const val USE_DPOP_NONCE = "use_dpop_nonce"
         const val ISSUANCE_PENDING = "issuance_pending"
     }
 }

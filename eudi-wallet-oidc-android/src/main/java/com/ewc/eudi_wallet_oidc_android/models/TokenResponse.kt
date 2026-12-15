@@ -32,6 +32,13 @@ data class WrappedTokenResponse(
      * nonce". Carry it forward rather than discarding it.
      */
     var dpopNonce: String? = null,
+
+    /**
+     * A fresh attestation challenge the authorisation server supplied in the
+     * `OAuth-Client-Attestation-Challenge` header (draft-ietf-oauth-attestation-based-client-auth
+     * section 8), on a success or on a rejection. Use it for the next client attestation PoP.
+     */
+    var attestationChallenge: String? = null,
 )
 
 data class AuthorizationDetail(
