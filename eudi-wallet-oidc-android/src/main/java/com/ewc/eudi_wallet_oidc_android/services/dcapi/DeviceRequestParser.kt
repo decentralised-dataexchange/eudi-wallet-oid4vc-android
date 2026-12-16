@@ -12,7 +12,9 @@ import java.io.ByteArrayInputStream
 data class ParsedDocRequest(
     val docType: String,
     val requestedNamespaces: Map<String, Map<String, Boolean>>,
-    val readerAuth: DataItem?
+    val readerAuth: DataItem?,
+    /** The ItemsRequest as the bytes inside its tag 24: what `readerAuth` signs. */
+    val itemsRequestBytes: ByteArray? = null,
 )
 
 data class ParsedDeviceRequest(
@@ -73,7 +75,7 @@ object DeviceRequestParser {
 
             val readerAuth = drMap[UnicodeString("readerAuth")]
 
-            docRequests.add(ParsedDocRequest(docType, requestedNamespaces, readerAuth))
+            docRequests.add(ParsedDocRequest(docType, requestedNamespaces, readerAuth, innerBytes))
         }
 
         return ParsedDeviceRequest(version, docRequests)
